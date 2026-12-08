@@ -271,6 +271,10 @@ class WPBDP_Utils {
 			$file = $file_;
 		}
 
+		if ( $check_image ) {
+			$constraints['image'] = true;
+		}
+
 		if ( ! self::is_valid_upload( $file, $constraints, $error_msg ) ) {
 			return false;
 		}
@@ -286,14 +290,9 @@ class WPBDP_Utils {
 			return $upload;
 		}
 
-		$file_id = self::get_file_id( $file_ );
-		if ( ! $sideload && ! empty( $_FILES[ $file_id ]['name'] ) && is_array( $_FILES[ $file_id ]['name'] ) ) {
-			// Force an array of files to a single file.
-			$file_id            = substr( sha1( (string) rand() ), 0, 5 );
-			$_FILES[ $file_id ] = $file;
-		}
-
-		$attachment_id = $sideload ? media_handle_sideload( $file, 0 ) : media_handle_upload( $file_id, 0 );
+		// Never let file metadata (like an audio ID3 title) become the attachment description.
+		$post_data     = array( 'post_content' => '' );
+		$attachment_id = $sideload ? media_handle_sideload( $file, 0, null, $post_data ) : self::handle_validated_upload( $file, $post_data );
 
 		if ( is_wp_error( $attachment_id ) ) {
 			$error_msg = $attachment_id->get_error_message();
@@ -422,7 +421,39 @@ class WPBDP_Utils {
 			return false;
 		}
 
+		if ( $constraints['image'] && ! self::is_valid_image( $file ) ) {
+			$error_msg = _x( 'Uploaded file is not an image', 'utils', 'business-directory-plugin' );
+			return false;
+		}
+
 		return true;
+	}
+
+	/**
+	 * Check the file contents are an image type the site allows.
+	 * The client-sent type and file name are not trusted.
+	 *
+	 * @since 6.4.31
+	 *
+	 * @param array $file The uploaded file data, with `tmp_name` and `name`.
+	 *
+	 * @return bool
+	 */
+	private static function is_valid_image( $file ) {
+		$image_mimes = array_filter(
+			get_allowed_mime_types(),
+			function ( $mime ) {
+				// TIFF is not accepted due to compatibility issues.
+				return 0 === strpos( $mime, 'image/' ) && 'image/tiff' !== $mime;
+			}
+		);
+
+		$filetype = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], $image_mimes );
+		if ( empty( $filetype['type'] ) ) {
+			return false;
+		}
+
+		return in_array( wp_get_image_mime( $file['tmp_name'] ), $image_mimes, true );
 	}
 
 	/**
@@ -482,21 +513,26 @@ class WPBDP_Utils {
 	}
 
 	/**
-	 * We have the file info, but WP needs the file id.
+	 * Adds an uploaded file to the media library.
 	 *
-	 * @since 5.16
+	 * The file is registered under its own temporary `$_FILES` key, so the stored
+	 * file is always the one that was validated.
+	 *
+	 * @since 6.4.31
+	 *
+	 * @param array $file      A single file array in the `$_FILES` format.
+	 * @param array $post_data Optional. Attachment post data overrides.
+	 *
+	 * @return int|WP_Error Attachment ID on success, WP_Error on failure.
 	 */
-	private static function get_file_id( $_file ) {
-		if ( empty( $_FILES ) ) {
-			return '';
-		}
-		foreach ( $_FILES as $id => $file ) {
-			if ( $file === $_file ) {
-				return esc_attr( $id );
-			}
-		}
-		reset( $_FILES );
-		return esc_attr( key( $_FILES ) );
+	private static function handle_validated_upload( $file, $post_data = array() ) {
+		$file_id = uniqid( 'wpbdp_upload_' );
+
+		$_FILES[ $file_id ] = $file;
+		$attachment_id      = media_handle_upload( $file_id, 0, $post_data );
+		unset( $_FILES[ $file_id ] );
+
+		return $attachment_id;
 	}
 }
 

@@ -328,9 +328,8 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 				'title' => _x( 'Import & Export', 'admin menu', 'business-directory-plugin' ),
 			);
 			$menu['wpbdp-debug-info']       = array(
-				'title'      => _x( 'Debug', 'admin menu', 'business-directory-plugin' ),
-				'callback'   => array( &$this->debug_page, 'dispatch' ),
-				'capability' => wpbdp_backend_minimim_role(),
+				'title'    => _x( 'Debug', 'admin menu', 'business-directory-plugin' ),
+				'callback' => array( &$this->debug_page, 'dispatch' ),
 			);
 
 			$this->menu = apply_filters( 'wpbdp_admin_menu_items', $menu );
@@ -588,6 +587,11 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 <script>
 	submenuItem = document.querySelector( '.wpbdp-upgrade-submenu' );
 	if ( null !== submenuItem ) {
+		link = submenuItem.closest( 'a' );
+		if ( link ) {
+			link.target = '_blank';
+			link.rel = 'noopener';
+		}
 		li = submenuItem.parentNode.parentNode;
 		if ( li ) {
 			li.classList.add( 'wpbdp-submenu-highlight' );
@@ -609,9 +613,9 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 			$cpt_menu   = 'edit.php?post_type=' . WPBDP_POST_TYPE;
 			$admin_menu = $this->menu_id;
 
-			if ( isset( $submenu[ $cpt_menu ] ) && isset( $submenu[ $admin_menu ] ) ) {
+			if ( isset( $submenu[ $cpt_menu ] ) ) {
 				$this->change_menu_name( $submenu[ $cpt_menu ] );
-				$submenu[ $admin_menu ] = array_merge( $submenu[ $cpt_menu ], $submenu[ $admin_menu ] );
+				$submenu[ $admin_menu ] = array_merge( $submenu[ $cpt_menu ], $submenu[ $admin_menu ] ?? array() );
 			}
 		}
 
@@ -841,8 +845,15 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 			$response->send();
 		}
 
+		/**
+		 * Save the front-end plan order from the Plans screen.
+		 *
+		 * @since 6.4.31
+		 *
+		 * @return void
+		 */
 		public function ajax_fees_set_order() {
-			WPBDP_App_Helper::permission_check();
+			WPBDP_App_Helper::permission_check( 'manage_options' );
 
 			$nonce = wpbdp_get_var( array( 'param' => '_wpnonce' ), 'post' );
 			$order = wpbdp_get_var( array( 'param' => 'fee_order' ), 'post' );
@@ -1043,7 +1054,7 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 			?>
 			<div class="wpbdp-notice wpbdp-upgrade-bar wpbdp-inline-notice">
 				You're using Business Directory Plugin Lite. To unlock more features consider
-				<a href="<?php echo esc_url( $cta_url ); ?>">
+				<a href="<?php echo esc_url( $cta_url ); ?>" target="_blank" rel="noopener">
 					<?php echo esc_html( $cta_text ); ?>
 				</a>
 			</div>
@@ -1574,9 +1585,16 @@ if ( ! class_exists( 'WPBDP_Admin' ) ) {
 			);
 		}
 
+		/**
+		 * Dismiss the server requirements notice for a week.
+		 *
+		 * @since 6.4.31
+		 *
+		 * @return void
+		 */
 		public function ajax_dismiss_notification_server_requirements() {
-		WPBDP_App_Helper::permission_check();
-		check_ajax_referer( 'wpbdp_ajax', 'nonce' );
+			WPBDP_App_Helper::permission_check( 'manage_options' );
+			check_ajax_referer( 'dismiss notice server_requirements', 'nonce' );
 
 			set_transient( 'wpbdp_server_requirements_warning_dismissed', true, WEEK_IN_SECONDS );
 		}
